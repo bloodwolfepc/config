@@ -99,6 +99,7 @@ in
     ./game-saves
   ];
   dotfiles.mutable = true;
+  programs.wolfe-pi.extensibleWorkflows.enable = config.dotfiles.mutable;
 
   sops = {
     defaultSopsFile = "${inputs.secrets}/sops/users/bloodwolfe/angel.yaml";
