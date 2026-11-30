@@ -2474,11 +2474,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796002775,
-        "narHash": "sha256-yvJe0C9kTDApBttS3FuQ64OOZtIWiXeH36D3hkSXB2k=",
+        "lastModified": 1796010231,
+        "narHash": "sha256-2TkiulJPD7gI4UMOFtbFe4jcCz6KjcuRr3txhvarw00=",
         "ref": "main",
-        "rev": "58d3580f8e450a55b6cfd71092cc4f276f01f531",
-        "revCount": 34,
+        "rev": "96f91595088c9fd72d8796b5157e6a787246a0a2",
+        "revCount": 35,
         "type": "git",
         "url": "ssh://git@forgejo/bloodwolfe/wolfe-pi.git"
       },
