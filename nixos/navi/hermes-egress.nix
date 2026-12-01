@@ -35,7 +35,7 @@ let
         meta skuid ${toString uid} oifname "lo" ip daddr 127.0.0.53 udp dport 53 accept
         meta skuid ${toString uid} oifname "lo" ip daddr 127.0.0.53 tcp dport 53 accept
         meta skuid ${toString uid} ip daddr @denied counter name blocked_proxy drop
-        meta skuid ${toString uid} oifname "br0" fib daddr type unicast ip protocol tcp tcp dport 443 accept
+        meta skuid ${toString uid} oifname "br0" fib daddr type unicast ip protocol tcp tcp dport { 80, 443 } accept
         meta skuid ${toString uid} counter name blocked_proxy drop
       }
     }
@@ -51,20 +51,19 @@ let
     cache deny all
     acl guest src ${guest}/32
     acl connect method CONNECT
+    acl http port 80
     acl tls port 443
-    acl codex dstdomain -n auth.openai.com chatgpt.com
     acl denied_dst dst ${lib.concatStringsSep " " blocked}
     http_access deny !guest
-    http_access deny !connect
-    http_access deny !tls
-    http_access deny !codex
+    http_access deny connect !tls
+    http_access deny !connect !http
     http_access deny denied_dst
-    http_access allow codex
+    http_access allow guest
     http_access deny all
   '';
 in {
   options.local.hermesEgress = {
-    enable = lib.mkEnableOption "the isolated Hermes Codex egress link";
+    enable = lib.mkEnableOption "the isolated Hermes public web egress link";
     deniedPublicIPv4 = lib.mkOption {
       type = lib.types.listOf (lib.types.strMatching "[0-9]{1,3}(\\.[0-9]{1,3}){3}(/32)?");
       default = [ ];
