@@ -7,6 +7,7 @@
 {
   imports = [
     ./hardware-configuration.nix
+    ./hermes-egress.nix
     ./admin-libvirt.nix
     ./backups.nix
     ./kopia.nix
