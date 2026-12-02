@@ -5,6 +5,10 @@ let
   gateway = "192.0.2.129";
   guest = "192.0.2.130";
   uid = 480;
+  relayOnly = cfg.workerRelayOnly;
+  broker = "192.168.5.3";
+  navi = "192.168.5.0";
+  port = if relayOnly then 19489 else 3128;
   blocked = [
     "0.0.0.0/8" "10.0.0.0/8" "100.64.0.0/10" "127.0.0.0/8" "169.254.0.0/16"
     "172.16.0.0/12" "192.0.0.0/24" "192.0.2.0/24" "192.88.99.0/24" "192.168.0.0/16"
@@ -20,9 +24,9 @@ let
       counter blocked_proxy {}
       chain input {
         type filter hook input priority -10; policy accept;
-        iifname "${bridge}" ip saddr ${guest} ip daddr ${gateway} tcp dport 3128 accept
+        iifname "${bridge}" ip saddr ${guest} ip daddr ${gateway} tcp dport ${toString port} accept
         iifname "${bridge}" counter name blocked_input drop
-        ip daddr ${gateway} tcp dport 3128 counter name blocked_input drop
+        ip daddr ${gateway} tcp dport ${if relayOnly then "{ 3128, 19489 }" else "3128"} counter name blocked_input drop
       }
       chain forward {
         type filter hook forward priority -10; policy accept;
@@ -31,11 +35,15 @@ let
       }
       chain output {
         type filter hook output priority -10; policy accept;
-        meta skuid ${toString uid} oifname "${bridge}" ip saddr ${gateway} ip daddr ${guest} tcp sport 3128 ct state established accept
+        meta skuid ${toString uid} oifname "${bridge}" ip saddr ${gateway} ip daddr ${guest} tcp sport ${toString port} ct state established accept
+        ${if relayOnly then ''
+        meta skuid ${toString uid} oifname "br0" ip saddr ${navi} ip daddr ${broker} tcp dport 19489 accept
+        '' else ''
         meta skuid ${toString uid} oifname "lo" ip daddr 127.0.0.53 udp dport 53 accept
         meta skuid ${toString uid} oifname "lo" ip daddr 127.0.0.53 tcp dport 53 accept
         meta skuid ${toString uid} ip daddr @denied counter name blocked_proxy drop
         meta skuid ${toString uid} oifname "br0" fib daddr type unicast ip protocol tcp tcp dport { 80, 443 } accept
+        ''}
         meta skuid ${toString uid} counter name blocked_proxy drop
       }
     }
@@ -63,7 +71,8 @@ let
   '';
 in {
   options.local.hermesEgress = {
-    enable = lib.mkEnableOption "the isolated Hermes public web egress link";
+    enable = lib.mkEnableOption "the isolated Hermes egress link";
+    workerRelayOnly = lib.mkEnableOption "the fixed SRV-26 Navi-to-srv-vm relay instead of the public web proxy";
     deniedPublicIPv4 = lib.mkOption {
       type = lib.types.listOf (lib.types.strMatching "[0-9]{1,3}(\\.[0-9]{1,3}){3}(/32)?");
       default = [ ];
@@ -72,15 +81,15 @@ in {
   };
   config = lib.mkIf cfg.enable {
     assertions = [{
-      assertion = config.networking.hostName == "navi" && config.services.resolved.enable && cfg.deniedPublicIPv4 != [ ];
-      message = "Hermes model egress requires Navi, systemd-resolved, and an explicit reviewed public IPv4 deny list.";
+      assertion = config.networking.hostName == "navi" && (relayOnly || (config.services.resolved.enable && cfg.deniedPublicIPv4 != [ ]));
+      message = "Hermes egress requires Navi; the web proxy also needs systemd-resolved and a public IPv4 deny list.";
     }];
     networking.bridges.${bridge}.interfaces = [ ];
     networking.interfaces.${bridge} = {
       useDHCP = false;
       ipv4.addresses = [{ address = gateway; prefixLength = 30; }];
     };
-    networking.firewall.interfaces.${bridge}.allowedTCPPorts = [ 3128 ];
+    networking.firewall.interfaces.${bridge}.allowedTCPPorts = [ port ];
     users.groups.hermes-egress.gid = uid;
     users.users.hermes-egress = { inherit uid; isSystemUser = true; group = "hermes-egress"; };
     systemd.services.hermes-egress-policy = {
@@ -92,7 +101,22 @@ in {
         ExecStart = "${nft} -f ${policy}";
       };
     };
-    systemd.services.hermes-egress-proxy = {
+    systemd.services.hermes-worker-relay = lib.mkIf relayOnly {
+      wantedBy = [ "multi-user.target" ];
+      wants = [ "network-online.target" ];
+      bindsTo = [ "hermes-egress-policy.service" ];
+      after = [ "network-online.target" "hermes-egress-policy.service" ];
+      serviceConfig = {
+        User = "hermes-egress";
+        NoNewPrivileges = true;
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        PrivateTmp = true;
+        RestrictAddressFamilies = [ "AF_INET" ];
+        ExecStart = "${lib.getExe pkgs.socat} TCP4-LISTEN:19489,bind=${gateway},reuseaddr,fork,max-children=4 TCP4:${broker}:19489,bind=${navi},connect-timeout=2";
+      };
+    };
+    systemd.services.hermes-egress-proxy = lib.mkIf (!relayOnly) {
       wantedBy = [ "multi-user.target" ];
       wants = [ "network-online.target" ];
       bindsTo = [ "hermes-egress-policy.service" ];
