@@ -24,4 +24,10 @@
 
 User configuration is under `home-manager/bloodwolfe/modules`
 
+### Repository mirror
+
+After the Git cutover, submit changes through Forgejo. GitHub remains the
+public mirror and hosts the [Android bootstrap](droid/README.md), so a new
+device does not need Forgejo credentials.
+
 These configurations are based heavily off, and resuse/modify the ones by Misterio77
