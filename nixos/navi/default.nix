@@ -8,6 +8,7 @@
   imports = [
     ./hardware-configuration.nix
     ./hermes-egress.nix
+    ./srv34-hermes-edge.nix
     ./admin-libvirt.nix
     ./backups.nix
     ./kopia.nix
